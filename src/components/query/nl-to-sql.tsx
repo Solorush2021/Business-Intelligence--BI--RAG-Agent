@@ -13,7 +13,8 @@ import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Terminal } from 'lucide-react';
+import { Terminal, Loader2 } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
 
 const formSchema = z.object({
   query: z.string().min(10, 'Please enter a more detailed query.'),
@@ -23,6 +24,7 @@ export function NlToSql() {
   const [isLoading, setIsLoading] = useState(false);
   const [result, setResult] = useState<{ sqlQuery: string; data: any[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<string>('');
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -33,13 +35,20 @@ export function NlToSql() {
     setIsLoading(true);
     setResult(null);
     setError(null);
+    
+    setStatus('Translating to SQL...');
+    await new Promise(resolve => setTimeout(resolve, 800));
 
     const { sqlQuery, data, error } = await generateSqlFromNaturalLanguage(values.query);
 
     if (error) {
       setError(error);
+      setStatus('');
     } else if (sqlQuery && data) {
+      setStatus('Executing query...');
+      await new Promise(resolve => setTimeout(resolve, 1200));
       setResult({ sqlQuery, data });
+      setStatus('');
     }
 
     setIsLoading(false);
@@ -74,13 +83,31 @@ export function NlToSql() {
               )}
             />
             <Button type="submit" disabled={isLoading}>
-              {isLoading ? 'Generating...' : 'Generate SQL & Fetch Data'}
+              {isLoading ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <span>{status || 'Generating...'}</span>
+                </>
+              ) : (
+                'Generate SQL & Fetch Data'
+              )}
             </Button>
           </form>
         </Form>
 
-        {isLoading && (
+        {isLoading && !result && (
           <div className="space-y-4 pt-4">
+            <AnimatePresence>
+                <motion.div
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
+                    className="flex items-center text-sm text-muted-foreground"
+                >
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    {status}
+                </motion.div>
+             </AnimatePresence>
             <Skeleton className="h-24 w-full" />
             <Skeleton className="h-40 w-full" />
           </div>
@@ -95,37 +122,43 @@ export function NlToSql() {
         )}
 
         {result && (
-          <div className="space-y-6 pt-4">
-            <div>
-              <h3 className="font-semibold mb-2">Generated SQL Query</h3>
-              <pre className="bg-muted p-4 rounded-md text-sm overflow-x-auto">
-                <code>{result.sqlQuery}</code>
-              </pre>
-            </div>
-            <div>
-              <h3 className="font-semibold mb-2">Query Results</h3>
-              <div className="border rounded-md">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      {Object.keys(result.data[0] || {}).map((key) => (
-                        <TableHead key={key}>{key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}</TableHead>
-                      ))}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {result.data.map((row, index) => (
-                      <TableRow key={index}>
-                        {Object.values(row).map((value, i) => (
-                          <TableCell key={i}>{String(value)}</TableCell>
+          <AnimatePresence>
+            <motion.div 
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="space-y-6 pt-4"
+            >
+              <div>
+                <h3 className="font-semibold mb-2">Generated SQL Query</h3>
+                <pre className="bg-muted p-4 rounded-md text-sm overflow-x-auto">
+                  <code>{result.sqlQuery}</code>
+                </pre>
+              </div>
+              <div>
+                <h3 className="font-semibold mb-2">Query Results</h3>
+                <div className="border rounded-md">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        {Object.keys(result.data[0] || {}).map((key) => (
+                          <TableHead key={key}>{key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}</TableHead>
                         ))}
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                    </TableHeader>
+                    <TableBody>
+                      {result.data.map((row, index) => (
+                        <TableRow key={index}>
+                          {Object.values(row).map((value, i) => (
+                            <TableCell key={i}>{String(value)}</TableCell>
+                          ))}
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
               </div>
-            </div>
-          </div>
+            </motion.div>
+          </AnimatePresence>
         )}
       </CardContent>
     </Card>

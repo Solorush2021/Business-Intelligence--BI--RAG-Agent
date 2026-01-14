@@ -13,7 +13,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Terminal, Bot } from 'lucide-react';
+import { Terminal, Bot, Loader2, FileCheck2, Lightbulb } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
 
 const formSchema = z.object({
   pdf: z.any().refine((files) => files?.length > 0, "A PDF file is required."),
@@ -24,6 +25,7 @@ export function PdfQuery() {
   const [isLoading, setIsLoading] = useState(false);
   const [answer, setAnswer] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<string>('');
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -54,15 +56,26 @@ export function PdfQuery() {
     }
     
     try {
+      setStatus('Parsing PDF...');
       const pdfDataUri = await fileToDataUri(file);
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      
+      setStatus('Analyzing content...');
       const { answer, error } = await queryPdfReport(pdfDataUri, values.query);
+      await new Promise(resolve => setTimeout(resolve, 1000));
+
+      setStatus('Generating answer...');
+       await new Promise(resolve => setTimeout(resolve, 800));
+
       if (error) {
         setError(error);
       } else {
         setAnswer(answer);
       }
+      setStatus('');
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to process PDF.");
+      setStatus('');
     } finally {
       setIsLoading(false);
     }
@@ -110,13 +123,29 @@ export function PdfQuery() {
               )}
             />
             <Button type="submit" disabled={isLoading}>
-              {isLoading ? 'Analyzing...' : 'Ask Question'}
+              {isLoading ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <span>{status || 'Analyzing...'}</span>
+                </>
+               ) : 'Ask Question'}
             </Button>
           </form>
         </Form>
 
-        {isLoading && (
+        {isLoading && !answer && (
           <div className="space-y-4 pt-4">
+            <AnimatePresence>
+                <motion.div
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
+                    className="flex items-center text-sm text-muted-foreground"
+                >
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    {status}
+                </motion.div>
+            </AnimatePresence>
             <Skeleton className="h-40 w-full" />
           </div>
         )}
@@ -130,17 +159,25 @@ export function PdfQuery() {
         )}
 
         {answer && (
-            <div className="space-y-4 pt-4">
-                 <h3 className="font-semibold">Answer</h3>
-                 <div className="flex items-start gap-4 rounded-lg border bg-card p-4">
-                    <div className="bg-primary text-primary-foreground rounded-full p-2 flex-shrink-0">
-                        <Bot className="h-5 w-5" />
-                    </div>
-                    <div className="text-foreground flex-1 pt-1 text-sm">
-                        <p>{answer}</p>
-                    </div>
-                 </div>
-            </div>
+            <AnimatePresence>
+                <motion.div 
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="space-y-4 pt-4"
+                >
+                     <h3 className="font-semibold">Answer</h3>
+                     <div className="flex items-start gap-4 rounded-lg border bg-card p-4">
+                        <div className="bg-primary text-primary-foreground rounded-full p-2 flex-shrink-0">
+                            <Bot className="h-5 w-5" />
+                        </div>
+                        <div className="text-foreground flex-1 pt-1 text-sm space-y-4">
+                            {answer.split('\n').filter(p => p.trim()).map((paragraph, index) => (
+                                <p key={index}>{paragraph}</p>
+                            ))}
+                        </div>
+                     </div>
+                </motion.div>
+            </AnimatePresence>
         )}
       </CardContent>
     </Card>
